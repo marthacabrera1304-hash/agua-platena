@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agua Plateña – Control de Fichas</title>
+  <style>
+    html, body { margin:0; padding:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial; background:#f7f7f8; color:#111; scroll-behavior:smooth; }
+    header { position:sticky; top:0; background:#fff; border-bottom:1px solid #eee; padding:14px 16px; z-index:10; }
+    h1 { font-size:20px; margin:0; text-align:center; letter-spacing:0.2px; }
+    .brand { display:block; font-weight:700; }
+    .container { padding:16px; max-width:800px; margin:0 auto; }
+    .card { background:#fff; border:1px solid #eee; border-radius:12px; padding:14px; box-shadow:0 1px 2px rgba(0,0,0,.04); margin-bottom:14px; }
+    label { font-size:14px; color:#333; display:block; margin-bottom:6px; }
+    input, select, textarea {
+      width:100%; padding:12px; border-radius:10px; border:1px solid #ddd; background:#fff; font-size:16px; box-sizing:border-box;
+    }
+    input[readonly] { background:#f1f1f1; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; }
+    .row > .col { flex:1; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; }
+    button {
+      padding:12px 14px; border-radius:10px; border:1px solid #0a7; background:#0a7; color:#fff; font-weight:600; font-size:15px; cursor:pointer;
+    }
+    button.secondary { background:#fff; color:#111; border:1px solid #ccc; }
+    button.warn { background:#fff0f0; color:#b00020; border:1px solid #f3c4c4; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th, td { border-bottom:1px solid #eee; padding:10px 8px; text-align:left; }
+    th { position:sticky; top:54px; background:#fafafa; z-index:5; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; border:1px solid #ddd; }
+    .pill.in { background:#eafff4; border-color:#bfead3; }
+    .pill.out { background:#fff3ea; border-color:#f3d0b9; }
+    .footer { font-size:12px; color:#666; text-align:center; padding:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="brand">Agua Plateña</span> Control de Fichas</h1>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <div class="row">
+        <div class="col">
+          <label for="ficha">Ficha (1–25)</label>
+          <input type="number" id="ficha" min="1" max="25" step="1" value="1" />
+        </div>
+        <div class="col">
+          <label for="fecha">Fecha</label>
+          <input type="date" id="fecha" />
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <div class="col">
+          <label for="cliente">Cliente</label>
+          <input type="text" id="cliente" placeholder="Nombre del cliente" />
+        </div>
+        <div class="col">
+          <label for="cantidad">Cantidad de botellones</label>
+          <input type="number" id="cantidad" min="1" step="1" placeholder="Ej. 2" />
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <div class="col">
+          <label for="precio">Precio Unitario (RD$)</label>
+          <input type="number" id="precio" value="55" readonly />
+        </div>
+        <div class="col">
+          <label for="total">Total RD$</label>
+          <input type="number" id="total" readonly />
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <div class="col">
+          <label for="tipo">Tipo de movimiento</label>
+          <select id="tipo">
+            <option value="Entrada">Entrada</option>
+            <option value="Salida">Salida</option>
+          </select>
+        </div>
+        <div class="col">
+          <label for="observacion">Observaciones</label>
+          <input type="text" id="observacion" placeholder="Opcional" />
+        </div>
+      </div>
+
+      <div class="actions" style="margin-top:12px;">
+        <button id="guardar">Guardar</button>
+        <button class="secondary" id="exportar">Exportar CSV</button>
+        <button class="secondary" id="copiar">Copiar CSV</button>
+        <button class="warn" id="borrar">Borrar todo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px 0;">Registros</h3>
+      <div style="overflow:auto; max-height:50vh;">
+        <table id="tabla">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Fecha</th>
+              <th>Ficha</th>
+              <th>Cliente</th>
+              <th>Tipo</th>
+              <th>Cantidad</th>
+              <th>Precio</th>
+              <th>Total</th>
+              <th>Observación</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer">
+      Guarda localmente en tu dispositivo. Para respaldar, usa "Exportar CSV" y súbelo a tu Google Drive u hoja de cálculo.
+    </div>
+  </div>
+
+<script>
+(function(){
+  const LS_KEY = "agua_platena_registros_v2";
+
+  const fechaEl = document.getElementById("fecha");
+  const cantidadEl = document.getElementById("cantidad");
+  const precioEl = document.getElementById("precio");
+  const totalEl = document.getElementById("total");
+
+  const hoy = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  fechaEl.value = hoy.getFullYear()+"-"+pad(hoy.getMonth()+1)+"-"+pad(hoy.getDate());
+
+  function calcTotal(){
+    const cant = Number(cantidadEl.value || 0);
+    const precio = Number(precioEl.value || 55);
+    totalEl.value = cant * precio;
+  }
+
+  cantidadEl.addEventListener("input", calcTotal);
+
+  function load(){
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch(e){ return []; }
+  }
+  function save(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
+
+  function render(){
+    const tbody = document.querySelector("#tabla tbody");
+    tbody.innerHTML = "";
+    const data = load();
+    data.forEach((r, idx)=>{
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${idx+1}</td>
+        <td>${r.fecha}</td>
+        <td>${r.ficha}</td>
+        <td>${r.cliente}</td>
+        <td><span class="pill ${r.tipo==='Entrada'?'in':'out'}">${r.tipo}</span></td>
+        <td>${r.cantidad}</td>
+        <td>${r.precio}</td>
+        <td>${r.total}</td>
+        <td>${r.observacion}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function toCSV(arr){
+    const headers = ["Fecha","Ficha","Cliente","Tipo","Cantidad","Precio Unitario","Total RD$","Observacion","Usuario/Timestamp"];
+    const rows = arr.map(r=>[r.fecha,r.ficha,r.cliente,r.tipo,r.cantidad,r.precio,r.total,r.observacion,r.ts]);
+    const esc = v => {
+      if (v==null) return "";
+      const s = String(v);
+      if (/[",\n]/.test(s)) return '"' + s.replace(/"/g,'""') + '"';
+      return s;
+    };
+    return [headers, ...rows].map(row=>row.map(esc).join(",")).join("\n");
+  }
+
+  document.getElementById("guardar").addEventListener("click", ()=>{
+    const registro = {
+      fecha: fechaEl.value,
+      ficha: document.getElementById("ficha").value,
+      cliente: document.getElementById("cliente").value.trim(),
+      tipo: document.getElementById("tipo").value,
+      cantidad: Number(cantidadEl.value||0),
+      precio: Number(precioEl.value||55),
+      total: Number(totalEl.value||0),
+      observacion: document.getElementById("observacion").value.trim(),
+      ts: new Date().toISOString()
+    };
+    if (!registro.cantidad || registro.cantidad<1){
+      alert("Ingresa una cantidad válida (>=1).");
+      return;
+    }
+    const data = load();
+    data.unshift(registro);
+    save(data);
+    render();
+    document.getElementById("cliente").value="";
+    document.getElementById("cantidad").value="";
+    document.getElementById("observacion").value="";
+    totalEl.value="";
+  });
+
+  document.getElementById("exportar").addEventListener("click", ()=>{
+    const csv = toCSV(load());
+    const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Agua_Platena_Registros_"+new Date().toISOString().slice(0,10)+".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("copiar").addEventListener("click", async ()=>{
+    try {
+      await navigator.clipboard.writeText(toCSV(load()));
+      alert("CSV copiado al portapapeles ✅");
+    } catch(e){
+      alert("No se pudo copiar. Usa Exportar CSV.");
+    }
+  });
+
+  document.getElementById("borrar").addEventListener("click", ()=>{
+    if (confirm("¿Borrar todos los registros?")){
+      localStorage.removeItem(LS_KEY);
+      render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
